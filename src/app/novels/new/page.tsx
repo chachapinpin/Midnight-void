@@ -2,139 +2,260 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { ImagePlus } from 'lucide-react';
+import { ImagePlus, ShieldAlert } from 'lucide-react';
+
+const GENRES = ['BL', 'GL', '로맨스'] as const;
+const WORK_TYPES = ['1차 창작', '2차 창작'] as const;
 
 export default function NewNovelPage() {
   const router = useRouter();
+  const [genre, setGenre] = useState<(typeof GENRES)[number]>('BL');
+  const [workType, setWorkType] = useState<(typeof WORK_TYPES)[number]>('1차 창작');
+  const [originalWork, setOriginalWork] = useState('');
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
   const [isAdult, setIsAdult] = useState(false);
-  const [genre, setGenre] = useState<'BL' | 'GL' | '로맨스'>('BL');
-  const [synopsis, setSynopsis] = useState('');
-  const [tagInput, setTagInput] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setCoverFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setCoverPreview(URL.createObjectURL(file));
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      alert('먼저 로그인해 주세요.');
-      setLoading(false);
+    if (!title.trim()) {
+      alert('작품 제목을 입력해 주세요.');
       return;
     }
 
-    const { data: profile } = await supabase.from('profiles').select('id').eq('id', user.id).single();
-    if (!profile) {
-      await supabase.from('profiles').insert({ id: user.id, nickname: user.email?.split('@')[0] || '작가' });
-    }
-
-    let uploadedCoverUrl = '';
-    if (coverFile) {
-      const ext = coverFile.name.split('.').pop();
-      const filePath = `${user.id}/${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage.from('covers').upload(filePath, coverFile);
-      if (!uploadError) {
-        const { data: publicData } = supabase.storage.from('covers').getPublicUrl(filePath);
-        uploadedCoverUrl = publicData.publicUrl;
+    setLoading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        alert('로그인 후 작품을 등록할 수 있습니다.');
+        return;
       }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('nickname')
+        .eq('id', user.id)
+        .single();
+
+      let coverUrl: string | null = null;
+      if (coverFile) {
+        const ext = coverFile.name.split('.').pop() || 'jpg';
+        const filePath = `${user.id}/${Date.now()}.${ext}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('covers')
+          .upload(filePath, coverFile, { upsert: true });
+        if (!uploadErr) {
+          const { data: pub } = supabase.storage.from('covers').getPublicUrl(filePath);
+          coverUrl = pub.publicUrl;
+        }
+      }
+
+      const parsedTags = tagsInput
+        .split(/[\s,]+/)
+        .map((t) => t.replace(/^#/, '').trim())
+        .filter(Boolean);
+
+      const { data: inserted, error } = await supabase
+        .from('novels')
+        .insert({
+          title: title.trim(),
+          description: description.trim(),
+          genre,
+          work_type: workType,
+          original_work: workType === '2차 창작' ? originalWork.trim() || null : null,
+          tags: parsedTags,
+          cover_url: coverUrl,
+          is_adult: isAdult,
+          author_id: user.id,
+          author_name: profile?.nickname || user.email?.split('@')[0] || '작가',
+        })
+        .select()
+        .single();
+
+      if (error) {
+        alert('작품 등록 오류: ' + error.message);
+        return;
+      }
+
+      router.push(`/novels/${inserted.id}`);
+    } finally {
+      setLoading(false);
     }
-
-    const tags = tagInput.split(/[,\s#]+/).map((t) => t.trim()).filter(Boolean);
-    const { data, error } = await supabase
-      .from('novels')
-      .insert({
-        author_id: user.id,
-        is_adult: isAdult,
-        title: title.trim(),
-        genre,
-        synopsis: synopsis.trim(),
-        cover_url: uploadedCoverUrl || null,
-        tags,
-      })
-      .select()
-      .single();
-
-    setLoading(false);
-    if (error) alert('작품 등록 오류: ' + error.message);
-    else if (data) router.push(`/novels/${data.id}`);
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="text-2xl font-bold text-zinc-100">새 작품 등록</h1>
-      <form onSubmit={handleSubmit} className="mt-6 space-y-5 rounded-2xl border border-zinc-800 bg-[#10121b] p-6">
-        {/* 표지 이미지 업로드 */}
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-6 text-2xl font-bold text-zinc-100">새 작품 등록</h1>
+
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-6 rounded-3xl border border-zinc-800/90 bg-[#11131c]/90 p-6 sm:p-8"
+      >
+        {/* 작품 표지 이미지 */}
         <div>
-          <label className="block text-xs text-zinc-400 mb-2">작품 표지 이미지 (권장 비율 2:3 / 미등록 시 기본 표지 자동 적용)</label>
-          <div className="flex items-center gap-5">
-            <label className="flex h-44 w-32 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-zinc-700 bg-zinc-900/80 hover:border-violet-500 transition">
-              {previewUrl ? (
-                <img src={previewUrl} alt="표지 미리보기" className="h-full w-full object-cover" />
+          <label className="mb-2 block text-xs font-medium text-zinc-400">
+            작품 표지 이미지 (권장 비율 2:3 / 미등록 시 기본 표지 자동 적용)
+          </label>
+          <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+            <label className="relative flex h-44 w-32 shrink-0 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/70 text-zinc-500 transition hover:border-violet-500/60 hover:text-zinc-300">
+              {coverPreview ? (
+                <img src={coverPreview} alt="표지 미리보기" className="h-full w-full object-cover" />
               ) : (
-                <div className="flex flex-col items-center text-zinc-500">
-                  <ImagePlus className="h-6 w-6 mb-1.5" />
-                  <span className="text-[11px]">표지 선택</span>
-                </div>
+                <>
+                  <ImagePlus className="mb-1.5 h-6 w-6" />
+                  <span className="text-xs">표지 선택</span>
+                </>
               )}
-              <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+              <input type="file" accept="image/*" onChange={handleCoverChange} className="hidden" />
             </label>
-            <div className="text-xs text-zinc-400 space-y-1">
-              <p>• JPG, PNG, WEBP 이미지를 지원합니다.</p>
-              <p>• 직접 디자인한 북커버나 일러스트를 올리면 메인과 장르 시리즈 목록에 바로 노출됩니다.</p>
-            </div>
+            <ul className="space-y-1.5 text-xs leading-relaxed text-zinc-400">
+              <li>• JPG, PNG, WEBP 이미지를 지원합니다.</li>
+              <li>• 직접 디자인한 북커버나 일러스트를 올리면 메인과 장르 시리즈 목록에 바로 노출됩니다.</li>
+            </ul>
           </div>
         </div>
 
+        {/* 장르 선택 */}
         <div>
-          <label className="block text-xs text-zinc-400 mb-2">장르 선택</label>
-          <div className="grid grid-cols-3 gap-2.5">
-            {(['BL', 'GL', '로맨스'] as const).map((g) => (
-              <button type="button" key={g} onClick={() => setGenre(g)} className={`rounded-xl border py-2.5 text-sm font-semibold ${genre === g ? 'border-violet-500 bg-violet-600/20 text-violet-200' : 'border-zinc-800 bg-zinc-900 text-zinc-400'}`}>{g}</button>
+          <label className="mb-2 block text-xs font-medium text-zinc-400">장르 선택</label>
+          <div className="grid grid-cols-3 gap-3">
+            {GENRES.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGenre(g)}
+                className={`rounded-xl border py-2.5 text-sm font-semibold transition ${
+                  genre === g
+                    ? 'border-violet-500 bg-violet-600/20 text-white'
+                    : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                }`}
+              >
+                {g}
+              </button>
             ))}
           </div>
         </div>
 
+        {/* 창작 구분 (1차 / 2차) */}
         <div>
-          <label className="block text-xs text-zinc-400 mb-1.5">작품 제목</label>
-          <input type="text" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 자정의 경계선 너머" className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100" />
+          <label className="mb-2 block text-xs font-medium text-zinc-400">창작 구분</label>
+          <div className="grid grid-cols-2 gap-3">
+            {WORK_TYPES.map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setWorkType(type)}
+                className={`rounded-xl border py-2.5 text-sm font-semibold transition ${
+                  workType === type
+                    ? 'border-indigo-500 bg-indigo-600/20 text-white'
+                    : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                }`}
+              >
+                {type === '1차 창작' ? '1차 창작 (오리지널)' : '2차 창작 (팬픽/패러디)'}
+              </button>
+            ))}
+          </div>
+
+          {workType === '2차 창작' && (
+            <div className="mt-3">
+              <label className="mb-1.5 block text-xs text-zinc-400">
+                원작 / 기반 작품명 (선택)
+              </label>
+              <input
+                type="text"
+                value={originalWork}
+                onChange={(e) => setOriginalWork(e.target.value)}
+                placeholder="예: 원작 드라마/소설명 또는 커플링 표기"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500/60 focus:outline-none"
+              />
+            </div>
+          )}
         </div>
 
+        {/* 작품 제목 */}
         <div>
-          <label className="block text-xs text-zinc-400 mb-1.5">작품 소개 (시놉시스)</label>
-          <textarea rows={5} value={synopsis} onChange={(e) => setSynopsis(e.target.value)} placeholder="독자들이 표지를 눌렀을 때 보게 될 작품 설명을 적어주세요." className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-100" />
+          <label className="mb-2 block text-xs font-medium text-zinc-400">작품 제목</label>
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="예: 자정의 경계선 너머"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500/60 focus:outline-none"
+          />
         </div>
 
+        {/* 작품 소개 */}
         <div>
-          <label className="block text-xs text-zinc-400 mb-1.5">키워드 태그</label>
-          <input type="text" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="예: #현대물 #오피스 #후회공 #다정수" className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100" />
+          <label className="mb-2 block text-xs font-medium text-zinc-400">작품 소개 (시놉시스)</label>
+          <textarea
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="독자들이 표지를 눌렀을 때 보게 될 작품 설명을 적어주세요."
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500/60 focus:outline-none"
+          />
         </div>
 
-        <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={() => router.back()} className="rounded-xl border border-zinc-700 px-5 py-2.5 text-sm text-zinc-300">취소</button>
-          <label className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-950/20 border border-red-900/40 cursor-pointer">
+        {/* 키워드 태그 */}
+        <div>
+          <label className="mb-2 block text-xs font-medium text-zinc-400">키워드 태그</label>
+          <input
+            type="text"
+            value={tagsInput}
+            onChange={(e) => setTagsInput(e.target.value)}
+            placeholder="예: #현대물 #오피스 #후회공 #다정수"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500/60 focus:outline-none"
+          />
+        </div>
+
+        {/* 하단 성인 등급 + 버튼 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <Link
+            href="/"
+            className="rounded-xl border border-zinc-800 bg-zinc-900 px-5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-800"
+          >
+            취소
+          </Link>
+
+          <label className="flex flex-1 cursor-pointer items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-950/20 px-4 py-2.5">
             <input
               type="checkbox"
               checked={isAdult}
               onChange={(e) => setIsAdult(e.target.checked)}
-              className="w-4 h-4 accent-red-600"
+              className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-rose-600"
             />
             <div>
-              <span className="text-sm font-semibold text-red-400">19세 미만 이용불가 (성인 작품)</span>
-              <p className="text-xs text-zinc-400">체크 시 성인 인증이 승인된 회원만 본문을 열람할 수 있습니다.</p>
+              <p className="flex items-center gap-1 text-xs font-bold text-rose-300">
+                <ShieldAlert className="h-3.5 w-3.5" />
+                <span>19세 미만 이용불가 (성인 작품)</span>
+              </p>
+              <p className="text-[11px] text-zinc-400">
+                체크 시 성인 인증이 승인된 회원만 본문을 열람할 수 있습니다.
+              </p>
             </div>
           </label>
-          <button type="submit" disabled={loading} className="rounded-xl bg-violet-600 px-6 py-2.5 text-sm font-semibold text-white">{loading ? '등록 중...' : '작품 생성하기'}</button>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
+          >
+            {loading ? '등록 중...' : '작품 생성하기'}
+          </button>
         </div>
       </form>
     </div>
