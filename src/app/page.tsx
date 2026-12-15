@@ -1,5 +1,7 @@
 "use client";
 
+
+import PinnedNoticeBanner from "@/components/PinnedNoticeBanner";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
