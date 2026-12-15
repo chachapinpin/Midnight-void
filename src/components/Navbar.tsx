@@ -92,7 +92,7 @@ export default function Navbar() {
                 </Link>
                 <span className="hidden items-center gap-1 text-sm text-zinc-400 sm:flex">
                   <User className="h-3.5 w-3.5 text-violet-400" />
-                  {nickname || '작가님'}
+                  {nickname || (user?.email === "chachaping1021@gmail.com" ? "관리자" : "작가님")}
                 </span>
                 <button onClick={() => supabase.auth.signOut()} title="로그아웃" className="rounded-full p-2 text-zinc-400 hover:bg-zinc-800">
                   <LogOut className="h-4 w-4" />
