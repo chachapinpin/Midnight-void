@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { checkIsAdmin } from "@/lib/admin";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -9,7 +10,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-const ADMIN_EMAIL = "chachaping1021@gmail.com";
 
 type Notice = {
   id: string;
@@ -45,7 +45,7 @@ export default function NoticesPage() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      setIsAdmin(data.user?.email === ADMIN_EMAIL);
+      checkIsAdmin(data.user?.email).then(setIsAdmin);
     });
     fetchNotices();
   }, []);

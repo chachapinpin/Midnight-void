@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { checkIsAdmin } from "@/lib/admin";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -21,7 +22,7 @@ export default function PinnedNoticeBanner() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      setIsAdmin(data.user?.email === "chachaping1021@gmail.com");
+      checkIsAdmin(data.user?.email).then(setIsAdmin);
     });
 
     supabase

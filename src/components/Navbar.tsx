@@ -1,3 +1,4 @@
+import { checkIsAdmin } from "@/lib/admin";
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -9,6 +10,7 @@ import { Moon, PenTool, LogOut, User, X } from 'lucide-react';
 export default function Navbar() {
   const [user, setUser] = useState<any>(null);
   const [nickname, setNickname] = useState<string>('');
+  const [isAdmin, setIsAdmin] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
@@ -20,6 +22,7 @@ export default function Navbar() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
+      checkIsAdmin(session?.user?.email ?? currentUser?.email).then(setIsAdmin);
       if (data.user) fetchProfile(data.user.id);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -92,7 +95,7 @@ export default function Navbar() {
                 </Link>
                 <span className="hidden items-center gap-1 text-sm text-zinc-400 sm:flex">
                   <User className="h-3.5 w-3.5 text-violet-400" />
-                  {nickname || (user?.email === "chachaping1021@gmail.com" ? "관리자" : "작가님")}
+                  {nickname || (isAdmin ? "관리자" : "작가님")}
                 </span>
                 <button onClick={() => supabase.auth.signOut()} title="로그아웃" className="rounded-full p-2 text-zinc-400 hover:bg-zinc-800">
                   <LogOut className="h-4 w-4" />
