@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -14,7 +14,52 @@ import {
   XCircle,
   CheckCircle2,
   X,
+  Lock,
 } from 'lucide-react';
+
+function SecureCanvasViewer({ imageUrl }: { imageUrl: string }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const maxW = 460;
+      const scale = img.width > maxW ? maxW / img.width : 1;
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      // 워터마크 오버레이 (저장/캡처 방지 안내)
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.rotate((-20 * Math.PI) / 180);
+      for (let y = 40; y < canvas.height + 150; y += 90) {
+        for (let x = -100; x < canvas.width + 150; x += 220) {
+          ctx.fillText('MIDNIGHT VOID 확인전용 · 저장금지', x, y);
+        }
+      }
+      ctx.restore();
+    };
+    img.src = imageUrl;
+  }, [imageUrl]);
+
+  return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className="relative select-none overflow-hidden rounded-xl border border-zinc-800 bg-black p-2"
+    >
+      <canvas ref={canvasRef} className="mx-auto block max-h-[55vh] max-w-full rounded" />
+      <div className="pointer-events-none absolute inset-0" />
+    </div>
+  );
+}
 
 export default function AdminPage() {
   const router = useRouter();
@@ -29,6 +74,17 @@ export default function AdminPage() {
   useEffect(() => {
     init();
   }, []);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewUrl]);
 
   async function init() {
     const { data: { user } } = await supabase.auth.getUser();
@@ -67,9 +123,10 @@ export default function AdminPage() {
       alert('첨부된 이미지 경로가 없습니다.');
       return;
     }
+    // 60초 후 자동 만료되는 단기 열람 URL 발급
     const { data, error } = await supabase.storage
       .from('adult-verifications')
-      .createSignedUrl(req.image_path, 300);
+      .createSignedUrl(req.image_path, 60);
 
     if (error || !data?.signedUrl) {
       alert('이미지 불러오기 실패: ' + (error?.message || '파일 없음'));
@@ -301,9 +358,12 @@ export default function AdminPage() {
         })}
       </div>
 
-      {/* 신분증 미리보기 모달 */}
+      {/* 저장 방지 보안 신분증 미리보기 모달 */}
       {previewUrl && previewReq && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div
+          onContextMenu={(e) => e.preventDefault()}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm select-none"
+        >
           <div className="relative w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#11131c] p-5">
             <button
               onClick={() => {
@@ -314,14 +374,17 @@ export default function AdminPage() {
             >
               <X className="h-5 w-5" />
             </button>
-            <h3 className="text-base font-bold text-zinc-100">
-              {previewReq.nickname || previewReq.email} 님 제출 신분증 확인
-            </h3>
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-rose-400" />
+              <h3 className="text-base font-bold text-zinc-100">
+                {previewReq.nickname || previewReq.email} 님 제출 신분증 확인
+              </h3>
+            </div>
             <p className="mt-1 text-xs text-zinc-400">
-              가입 시 입력 출생연도: <strong className="text-zinc-200">{previewReq.birth_year || '미입력'}년</strong>
+              가입 시 입력 출생연도: <strong className="text-zinc-200">{previewReq.birth_year || '미입력'}년</strong> · 저장 및 우클릭 방지 모드 (60초 후 만료)
             </p>
-            <div className="mt-4 max-h-[60vh] overflow-auto rounded-xl border border-zinc-800 bg-black p-2">
-              <img src={previewUrl} alt="성인인증 제출 이미지" className="mx-auto max-h-[55vh] rounded object-contain" />
+            <div className="mt-4 max-h-[60vh] overflow-auto">
+              <SecureCanvasViewer imageUrl={previewUrl} />
             </div>
             <div className="mt-4 flex justify-end gap-2">
               <button
