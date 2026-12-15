@@ -1,192 +1,146 @@
-"use client";
+'use client';
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
-import { checkIsAdmin } from "@/lib/admin";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-type Member = {
-  id: string;
-  email: string;
-  nickname: string;
-  created_at: string;
-  is_adult: boolean;
-};
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import { checkIsAdmin } from '@/lib/admin';
+import { ShieldCheck, ShieldAlert, Search, ArrowLeft } from 'lucide-react';
 
 export default function AdminPage() {
-  const [authorized, setAuthorized] = useState<boolean | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [search, setSearch] = useState("");
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  const loadMembers = async () => {
-    setLoading(true);
-    const [{ data: profiles }, { data: adultRows }] = await Promise.all([
-      supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-      supabase.from("adult_users").select("user_id"),
-    ]);
-
-    const adultSet = new Set((adultRows || []).map((r) => r.user_id));
-    const list: Member[] = (profiles || []).map((p) => ({
-      id: p.id,
-      email: p.email || "",
-      nickname: p.nickname || "-",
-      created_at: p.created_at,
-      is_adult: adultSet.has(p.id),
-    }));
-    setMembers(list);
-    setLoading(false);
-  };
+  const [users, setUsers] = useState<any[]>([]);
+  const [search, setSearch] = useState('');
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data }) => {
-      const ok = await checkIsAdmin(data.user?.email);
-      setAuthorized(ok);
-      if (ok) loadMembers();
-    });
+    init();
   }, []);
 
-  const toggleAdult = async (member: Member) => {
-    setBusyId(member.id);
-    if (member.is_adult) {
-      const { error } = await supabase.from("adult_users").delete().eq("user_id", member.id);
-      if (error) alert("해제 오류: " + error.message);
-    } else {
-      const { error } = await supabase
-        .from("adult_users")
-        .insert([{ user_id: member.id, email: member.email }]);
-      if (error) alert("승인 오류: " + error.message);
+  async function init() {
+    const { data: { user } } = await supabase.auth.getUser();
+    const ok = await checkIsAdmin(user?.email);
+    if (!ok) {
+      router.replace('/');
+      return;
     }
-    await loadMembers();
-    setBusyId(null);
-  };
-
-  if (authorized === null) {
-    return (
-      <div className="min-h-screen bg-[#09090b] text-zinc-400 flex items-center justify-center text-sm">
-        권한을 확인하는 중...
-      </div>
-    );
+    await fetchUsers();
+    setLoading(false);
   }
 
-  if (!authorized) {
-    return (
-      <div className="min-h-screen bg-[#09090b] text-zinc-100 flex items-center justify-center px-4">
-        <div className="max-w-md w-full p-7 rounded-2xl bg-zinc-900 border border-zinc-800 text-center space-y-4">
-          <h2 className="text-lg font-bold text-white">관리자 전용 페이지입니다</h2>
-          <p className="text-sm text-zinc-400">접근 권한이 없습니다.</p>
-          <Link href="/" className="inline-block px-4 py-2 rounded-xl bg-purple-600 text-sm text-white">
-            홈으로 돌아가기
-          </Link>
-        </div>
-      </div>
-    );
+  async function fetchUsers() {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      alert('회원 목록 조회 오류: ' + error.message);
+    } else if (data) {
+      setUsers(data);
+    }
   }
 
-  const filtered = members.filter(
-    (m) =>
-      m.email.toLowerCase().includes(search.toLowerCase()) ||
-      m.nickname.toLowerCase().includes(search.toLowerCase())
+  async function toggleAdult(targetUser: any) {
+    setUpdatingId(targetUser.id);
+    const nextVal = !targetUser.is_adult_verified;
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ is_adult_verified: nextVal })
+      .eq('id', targetUser.id)
+      .select();
+
+    if (error) {
+      alert('변경 실패: ' + error.message);
+    } else if (!data || data.length === 0) {
+      alert('DB 업데이트 권한이 없거나 대상 회원을 찾을 수 없습니다.');
+    } else {
+      setUsers((prev) =>
+        prev.map((u) => (u.id === targetUser.id ? { ...u, is_adult_verified: nextVal } : u))
+      );
+    }
+    setUpdatingId(null);
+  }
+
+  const filtered = users.filter((u) =>
+    (u.nickname || '').toLowerCase().includes(search.toLowerCase()) ||
+    (u.email || '').toLowerCase().includes(search.toLowerCase())
   );
 
+  if (loading) {
+    return <div className="py-24 text-center text-sm text-zinc-500">관리자 권한 확인 중...</div>;
+  }
+
+  const currentYear = new Date().getFullYear();
+
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100">
-      <header className="border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="font-bold tracking-wider text-white">
-              MIDNIGHT VOID
-            </Link>
-            <nav className="flex items-center gap-4 text-sm text-zinc-400">
-              <Link href="/" className="hover:text-white transition">홈</Link>
-              <Link href="/notices" className="hover:text-white transition">공지</Link>
-              <Link href="/admin" className="text-purple-400 font-semibold">회원관리</Link>
-            </nav>
-          </div>
-          <Link
-            href="/"
-            className="text-xs px-3 py-1.5 rounded-lg border border-zinc-700 text-zinc-300 hover:bg-zinc-800 transition"
-          >
-            메인으로
-          </Link>
+    <div className="mx-auto max-w-4xl px-4 py-10">
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <p className="text-xs font-bold tracking-widest text-violet-400">ADMIN DASHBOARD</p>
+          <h1 className="mt-1 text-2xl font-bold text-zinc-100">회원 · 성인 인증 관리</h1>
+          <p className="mt-1 text-sm text-zinc-400">승인된 회원은 19세 미만 이용불가 작품 본문을 열람할 수 있습니다.</p>
         </div>
-      </header>
+        <Link href="/" className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs text-zinc-300 hover:bg-zinc-800">
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>메인으로</span>
+        </Link>
+      </div>
 
-      <main className="max-w-4xl mx-auto px-4 py-10">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <span className="text-xs font-semibold tracking-widest text-purple-400 uppercase">
-              ADMIN DASHBOARD
-            </span>
-            <h1 className="text-2xl font-bold text-white mt-1">회원 · 성인 인증 관리</h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              승인된 회원은 19세 미만 이용불가 작품 본문을 열람할 수 있습니다.
-            </p>
-          </div>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="닉네임 또는 이메일 검색..."
-            className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-purple-500 w-full sm:w-64"
-          />
-        </div>
+      <div className="relative mb-6">
+        <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="닉네임 또는 이메일 검색..."
+          className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80 pl-10 pr-4 py-2.5 text-sm text-zinc-100"
+        />
+      </div>
 
-        {loading ? (
-          <div className="text-center py-16 text-zinc-500 text-sm">회원 목록을 불러오는 중...</div>
-        ) : filtered.length === 0 ? (
-          <div className="text-center py-16 rounded-2xl border border-dashed border-zinc-800 text-zinc-500 text-sm">
-            일치하는 회원이 없습니다.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {filtered.map((m) => (
-              <div
-                key={m.id}
-                className="p-4 rounded-2xl bg-zinc-900/70 border border-zinc-800 flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-zinc-100 truncate">{m.nickname}</span>
-                    {m.is_adult ? (
-                      <span className="px-2 py-0.5 text-[11px] font-bold rounded bg-red-600/20 text-red-400 border border-red-500/40">
-                        19+ 인증완료
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 text-[11px] rounded bg-zinc-800 text-zinc-400">
-                        일반회원
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-zinc-400 truncate mt-0.5">{m.email}</p>
+      <div className="space-y-3">
+        {filtered.map((u) => {
+          const age = u.birth_year ? currentYear - u.birth_year : null;
+          return (
+            <div key={u.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 px-5 py-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-zinc-100">{u.nickname || '미설정'}</span>
+                  <span className="rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400">일반회원</span>
+                  {u.birth_year && (
+                    <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${age !== null && age >= 19 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
+                      {u.birth_year}년생 (만 {age}세)
+                    </span>
+                  )}
                 </div>
-
-                <button
-                  onClick={() => toggleAdult(m)}
-                  disabled={busyId === m.id}
-                  className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition disabled:opacity-50 ${
-                    m.is_adult
-                      ? "border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-                      : "bg-red-600 hover:bg-red-500 text-white"
-                  }`}
-                >
-                  {busyId === m.id
-                    ? "처리 중..."
-                    : m.is_adult
-                    ? "인증 취소"
-                    : "성인 인증 승인"}
-                </button>
+                <p className="mt-1 text-xs text-zinc-400">{u.email}</p>
               </div>
-            ))}
-          </div>
-        )}
-      </main>
+
+              <button
+                onClick={() => toggleAdult(u)}
+                disabled={updatingId === u.id}
+                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  u.is_adult_verified
+                    ? 'bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30'
+                    : 'bg-rose-600 text-white hover:bg-rose-500'
+                }`}
+              >
+                {u.is_adult_verified ? (
+                  <>
+                    <ShieldCheck className="h-4 w-4" />
+                    <span>성인 인증 완료 (취소)</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldAlert className="h-4 w-4" />
+                    <span>{updatingId === u.id ? '처리 중...' : '성인 인증 승인'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
