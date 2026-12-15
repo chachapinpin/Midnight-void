@@ -1,3 +1,4 @@
+import { checkIsAdultVerified } from "@/lib/adult";
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -9,6 +10,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Settings2, MessageSquare } from '
 export default function EpisodeReaderPage() {
   const { id, epId } = useParams<{ id: string; epId: string }>();
   const [episode, setEpisode] = useState<any>(null);
+  const [isAdultBlocked, setIsAdultBlocked] = useState(false);
   const [novel, setNovel] = useState<any>(null);
   const [allEpisodes, setAllEpisodes] = useState<any[]>([]);
   const [comments, setComments] = useState<any[]>([]);
@@ -28,6 +30,13 @@ export default function EpisodeReaderPage() {
     setNovel(novelData);
     const { data: epData } = await supabase.from('episodes').select('*').eq('id', epId).single();
     setEpisode(epData);
+        if (novelData?.is_adult) {
+          const isAuthor = currentUser?.id && novelData.author_id === currentUser.id;
+          const verified = await checkIsAdultVerified(currentUser?.id);
+          if (!isAuthor && !verified) {
+            setIsAdultBlocked(true);
+          }
+        }
     if (epData) await supabase.from('episodes').update({ view_count: (epData.view_count || 0) + 1 }).eq('id', epId);
     if (novelData) await supabase.from('novels').update({ view_count: (novelData.view_count || 0) + 1 }).eq('id', id);
     const { data: listData } = await supabase.from('episodes').select('id, episode_number, title').eq('novel_id', id).order('episode_number', { ascending: true });
@@ -54,6 +63,29 @@ export default function EpisodeReaderPage() {
   const prevEp = currentIdx > 0 ? allEpisodes[currentIdx - 1] : null;
   const nextEp = currentIdx >= 0 && currentIdx < allEpisodes.length - 1 ? allEpisodes[currentIdx + 1] : null;
   const readerThemeClass = theme === 'void' ? 'bg-[#0b0c12] text-zinc-200 border-zinc-800/80' : theme === 'sepia' ? 'bg-[#f4ecd8] text-[#3a3125] border-[#dfd3b8]' : 'bg-[#fafafa] text-zinc-900 border-zinc-200';
+
+  if (isAdultBlocked) {
+    return (
+      <div className="min-h-screen bg-[#09090b] text-zinc-100 flex items-center justify-center px-4">
+        <div className="max-w-md w-full p-7 rounded-2xl bg-zinc-900 border border-red-900/50 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-full bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-400 font-extrabold text-lg">
+            19
+          </div>
+          <h2 className="text-xl font-bold text-white">성인 인증이 필요한 작품입니다</h2>
+          <p className="text-sm text-zinc-400 leading-relaxed">
+            이 작품은 19세 미만 이용불가 등급으로 설정되어 있습니다.<br />
+            로그인 후 관리자의 성인 연령 확인이 승인된 회원만 열람할 수 있습니다.
+          </p>
+          <a
+            href="/"
+            className="inline-block px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-zinc-200 transition"
+          >
+            목록으로 돌아가기
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

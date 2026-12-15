@@ -8,6 +8,7 @@ import { ImagePlus } from 'lucide-react';
 export default function NewNovelPage() {
   const router = useRouter();
   const [title, setTitle] = useState('');
+  const [isAdult, setIsAdult] = useState(false);
   const [genre, setGenre] = useState<'BL' | 'GL' | '로맨스'>('BL');
   const [synopsis, setSynopsis] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -54,6 +55,7 @@ export default function NewNovelPage() {
       .from('novels')
       .insert({
         author_id: user.id,
+        is_adult: isAdult,
         title: title.trim(),
         genre,
         synopsis: synopsis.trim(),
@@ -120,6 +122,18 @@ export default function NewNovelPage() {
 
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={() => router.back()} className="rounded-xl border border-zinc-700 px-5 py-2.5 text-sm text-zinc-300">취소</button>
+          <label className="flex items-center gap-2.5 p-3.5 rounded-xl bg-red-950/20 border border-red-900/40 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isAdult}
+              onChange={(e) => setIsAdult(e.target.checked)}
+              className="w-4 h-4 accent-red-600"
+            />
+            <div>
+              <span className="text-sm font-semibold text-red-400">19세 미만 이용불가 (성인 작품)</span>
+              <p className="text-xs text-zinc-400">체크 시 성인 인증이 승인된 회원만 본문을 열람할 수 있습니다.</p>
+            </div>
+          </label>
           <button type="submit" disabled={loading} className="rounded-xl bg-violet-600 px-6 py-2.5 text-sm font-semibold text-white">{loading ? '등록 중...' : '작품 생성하기'}</button>
         </div>
       </form>
