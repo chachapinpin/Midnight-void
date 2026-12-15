@@ -80,7 +80,6 @@ export default function NewNovelPage() {
           cover_url: coverUrl,
           is_adult: isAdult,
           author_id: user.id,
-          author_name: profile?.nickname || user.email?.split('@')[0] || '작가',
         })
         .select()
         .single();
