@@ -97,7 +97,7 @@ export default function NovelDetailPage() {
         {isAuthor && (
           <div className="flex items-center gap-2">
             <Link
-              href={`/novels/${novelId}/episodes/new`}
+              href={`/novels/${novelId}/write`}
               className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-500"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -213,7 +213,7 @@ export default function NovelDetailPage() {
           </h2>
           {isAuthor && (
             <Link
-              href={`/novels/${novelId}/episodes/new`}
+              href={`/novels/${novelId}/write`}
               className="text-xs font-semibold text-violet-400 hover:underline"
             >
               + 회차 추가하기
