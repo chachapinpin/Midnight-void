@@ -33,7 +33,7 @@ function NovelCatalog() {
 
   async function fetchNovels() {
     setLoading(true);
-    let query = supabase.from("novels").select("*, profiles(nickname)");
+    let query = supabase.from("novels").select("*");
     if (currentGenre !== "전체") query = query.eq("genre", currentGenre);
     if (selectedType !== "전체") query = query.eq("work_type", selectedType);
     query = sortBy === "latest" ? query.order("updated_at", { ascending: false }) : query.order("view_count", { ascending: false });
@@ -50,7 +50,7 @@ function NovelCatalog() {
       novel.title.toLowerCase().includes(q) ||
       (novel.synopsis && novel.synopsis.toLowerCase().includes(q)) ||
       (novel.tags && novel.tags.some((t: string) => t.toLowerCase().includes(q))) ||
-      (novel.profiles?.nickname && novel.profiles.nickname.toLowerCase().includes(q));
+      ((novel.author_name || novel.profiles?.nickname) && novel.profiles.nickname.toLowerCase().includes(q));
     return matchesTag && matchesSearch;
   });
 
@@ -175,7 +175,7 @@ function NovelCatalog() {
                     <span className="text-[10px] tracking-widest text-white/40">MIDNIGHT VOID</span>
                     <div>
                       <p className="font-serif text-base font-bold leading-snug text-zinc-100 line-clamp-3">{novel.title}</p>
-                      <p className="mt-2 text-[11px] text-zinc-400">{novel.profiles?.nickname || "작가"}</p>
+                      <p className="mt-2 text-[11px] text-zinc-400">{(novel.author_name || novel.profiles?.nickname) || "작가"}</p>
                     </div>
                   </div>
                 )}
@@ -190,7 +190,7 @@ function NovelCatalog() {
               </div>
               <div className="space-y-1 px-0.5">
                 <h3 className="text-sm font-bold text-zinc-100 group-hover:text-violet-300 transition line-clamp-1">{novel.title}</h3>
-                <p className="text-xs text-zinc-400 line-clamp-1">{novel.profiles?.nickname || "익명 작가"} · <span className="text-zinc-500">{novel.status}</span></p>
+                <p className="text-xs text-zinc-400 line-clamp-1">{(novel.author_name || novel.profiles?.nickname) || "익명 작가"} · <span className="text-zinc-500">{novel.status}</span></p>
                 {novel.tags && novel.tags.length > 0 && (
                   <p className="text-[11px] text-zinc-500 line-clamp-1">{novel.tags.slice(0, 3).map((t: string) => "#" + t).join(" ")}</p>
                 )}
