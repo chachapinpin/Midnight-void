@@ -87,9 +87,12 @@ export default function EpisodeReaderPage() {
             이 작품은 19세 미만 이용불가 등급으로 설정되어 있습니다.<br />
             로그인 후 관리자의 성인 연령 확인이 승인된 회원만 열람할 수 있습니다.
           </p>
-          <Link href="/" className="inline-block px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-zinc-200 transition">
-            목록으로 돌아가기
-          </Link>
+<Link
+  href="/notices?tab=adult"
+  className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-500 transition"
+>
+  성인인증 신청하기
+</Link>
         </div>
       </div>
     );

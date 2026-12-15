@@ -38,6 +38,12 @@ export default function NoticesPage() {
   const [submittingReq, setSubmittingReq] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'adult') {
+        setActiveTab('adult');
+      }
+    }
     init();
   }, []);
 
@@ -204,7 +210,6 @@ export default function NoticesPage() {
       {loading ? (
         <div className="py-20 text-center text-sm text-zinc-500">불러오는 중...</div>
       ) : activeTab === 'notices' ? (
-        /* 공지사항 목록 */
         notices.length === 0 ? (
           <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 py-16 text-center text-sm text-zinc-500">
             등록된 공지사항이 없습니다.
@@ -257,7 +262,6 @@ export default function NoticesPage() {
           </div>
         )
       ) : (
-        /* 성인인증 신청 탭 */
         <div className="space-y-6">
           <div className="rounded-2xl border border-rose-500/30 bg-rose-950/15 p-6">
             <h2 className="flex items-center gap-2 text-base font-bold text-rose-200">
@@ -284,7 +288,6 @@ export default function NoticesPage() {
             </div>
           ) : (
             <>
-              {/* 내 신청 진행 현황 */}
               {myRequests.length > 0 && (
                 <div className="space-y-2.5">
                   <h3 className="text-sm font-bold text-zinc-300">내 성인인증 신청 내역</h3>
@@ -323,7 +326,6 @@ export default function NoticesPage() {
                 </div>
               )}
 
-              {/* 신규 신청 폼 */}
               {!hasPending && (
                 <form
                   onSubmit={handleAdultRequestSubmit}
@@ -375,7 +377,6 @@ export default function NoticesPage() {
         </div>
       )}
 
-      {/* 공지 작성 모달 */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="relative w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#11131c] p-6">
