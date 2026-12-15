@@ -1,10 +1,22 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 
 export const metadata: Metadata = {
   title: 'Midnight Void',
   description: '한밤중, 오직 이야기에만 빠져드는 시간. BL, GL, 로맨스 무료 웹소설 연재 공간',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'MIDNIGHT VOID',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#090a0f',
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
