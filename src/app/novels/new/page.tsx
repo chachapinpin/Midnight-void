@@ -68,9 +68,11 @@ export default function NewNovelPage() {
         .map((t) => t.replace(/^#/, '').trim())
         .filter(Boolean);
 
-      const { data: inserted, error } = await supabase
+      const { data: prof } = await supabase.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
+    const { data: inserted, error } = await supabase
         .from('novels')
         .insert({
+        author_name: prof?.nickname || user.email?.split("@")[0] || "작가",
           title: title.trim(),
           description: description.trim(),
           genre,
@@ -80,8 +82,7 @@ export default function NewNovelPage() {
           tags: parsedTags,
           cover_url: coverUrl,
           is_adult: isAdult,
-          author_id: user.id,
-        })
+                  })
         .select()
         .single();
 
