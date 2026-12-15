@@ -1,0 +1,6 @@
+@import "tailwindcss";
+body {
+  background-color: #090a0f;
+  color: #e4e6f0;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+}
