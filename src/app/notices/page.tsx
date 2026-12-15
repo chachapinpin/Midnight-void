@@ -1,244 +1,430 @@
-"use client";
+'use client';
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { checkIsAdmin } from "@/lib/admin";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-
-type Notice = {
-  id: string;
-  title: string;
-  content: string;
-  is_pinned: boolean;
-  created_at: string;
-};
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { checkIsAdmin } from '@/lib/admin';
+import {
+  Megaphone,
+  Pin,
+  Plus,
+  Trash2,
+  X,
+  ShieldCheck,
+  Upload,
+  Clock,
+  AlertCircle,
+  CheckCircle2,
+} from 'lucide-react';
 
 export default function NoticesPage() {
-  const [notices, setNotices] = useState<Notice[]>([]);
+  const [activeTab, setActiveTab] = useState<'notices' | 'adult'>('notices');
+  const [notices, setNotices] = useState<any[]>([]);
+  const [user, setUser] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [isPinned, setIsPinned] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
 
-  const fetchNotices = async () => {
-    const { data } = await supabase
-      .from("notices")
-      .select("*")
-      .order("is_pinned", { ascending: false })
-      .order("created_at", { ascending: false });
-    if (data) {
-      setNotices(data);
-      if (data.length > 0 && !openId) setOpenId(data[0].id);
-    }
-    setLoading(false);
-  };
+  // 공지 작성 상태
+  const [showModal, setShowModal] = useState(false);
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [isPinned, setIsPinned] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // 성인인증 신청 상태
+  const [myRequests, setMyRequests] = useState<any[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [submittingReq, setSubmittingReq] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      checkIsAdmin(data.user?.email).then(setIsAdmin);
-    });
-    fetchNotices();
+    init();
   }, []);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  async function init() {
+    const { data: { user: u } } = await supabase.auth.getUser();
+    setUser(u);
+    if (u) {
+      const adminOk = await checkIsAdmin(u.email);
+      setIsAdmin(adminOk);
+      const { data: p } = await supabase.from('profiles').select('*').eq('id', u.id).single();
+      if (p) setProfile(p);
+      await fetchMyRequests(u.id);
+    }
+    await fetchNotices();
+    setLoading(false);
+  }
+
+  async function fetchNotices() {
+    const { data } = await supabase
+      .from('notices')
+      .select('*')
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (data) setNotices(data);
+  }
+
+  async function fetchMyRequests(uid: string) {
+    const { data } = await supabase
+      .from('adult_requests')
+      .select('*')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false });
+    if (data) setMyRequests(data);
+  }
+
+  async function handleCreateNotice(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !content.trim()) return;
-    setSubmitting(true);
-    const { error } = await supabase.from("notices").insert([
-      { title: title.trim(), content: content.trim(), is_pinned: isPinned },
-    ]);
-    setSubmitting(false);
+    setSaving(true);
+    const { error } = await supabase.from('notices').insert({
+      title: title.trim(),
+      content: content.trim(),
+      is_pinned: isPinned,
+      author_email: user?.email,
+    });
     if (error) {
-      alert("공지 등록 중 오류가 발생했습니다: " + error.message);
+      alert('공지 등록 오류: ' + error.message);
+    } else {
+      setTitle('');
+      setContent('');
+      setIsPinned(false);
+      setShowModal(false);
+      await fetchNotices();
+    }
+    setSaving(false);
+  }
+
+  async function togglePin(item: any) {
+    await supabase.from('notices').update({ is_pinned: !item.is_pinned }).eq('id', item.id);
+    await fetchNotices();
+  }
+
+  async function deleteNotice(id: string) {
+    if (!confirm('이 공지사항을 삭제할까요?')) return;
+    await supabase.from('notices').delete().eq('id', id);
+    await fetchNotices();
+  }
+
+  async function handleAdultRequestSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    if (!file) {
+      alert('생년월일과 이름 외 정보를 가린 신분증 이미지를 첨부해 주세요.');
       return;
     }
-    setTitle("");
-    setContent("");
-    setIsPinned(true);
-    setShowForm(false);
-    fetchNotices();
-  };
+    if (!agreed) {
+      alert('개인정보 수집·파기 및 허위 기재 책임 안내에 동의해 주세요.');
+      return;
+    }
 
-  const togglePin = async (notice: Notice) => {
-    await supabase
-      .from("notices")
-      .update({ is_pinned: !notice.is_pinned })
-      .eq("id", notice.id);
-    fetchNotices();
-  };
+    setSubmittingReq(true);
+    try {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const filePath = `${user.id}/${Date.now()}.${ext}`;
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("이 공지를 삭제하시겠습니까?")) return;
-    await supabase.from("notices").delete().eq("id", id);
-    fetchNotices();
-  };
+      const { error: uploadErr } = await supabase.storage
+        .from('adult-verifications')
+        .upload(filePath, file, { upsert: false });
+
+      if (uploadErr) {
+        alert('이미지 업로드 실패: ' + uploadErr.message);
+        return;
+      }
+
+      const { error: insertErr } = await supabase.from('adult_requests').insert({
+        user_id: user.id,
+        email: user.email,
+        nickname: profile?.nickname || '',
+        birth_year: profile?.birth_year || null,
+        image_path: filePath,
+        status: 'pending',
+      });
+
+      if (insertErr) {
+        alert('신청 접수 실패: ' + insertErr.message);
+        return;
+      }
+
+      alert('성인인증 신청이 접수되었습니다. 관리자 확인 즉시 첨부 이미지는 영구 파기됩니다.');
+      setFile(null);
+      setAgreed(false);
+      await fetchMyRequests(user.id);
+    } finally {
+      setSubmittingReq(false);
+    }
+  }
+
+  const hasPending = myRequests.some((r) => r.status === 'pending');
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100">
-      <header className="border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="font-bold tracking-wider text-white">
-              MIDNIGHT VOID
-            </Link>
-            <nav className="flex items-center gap-4 text-sm text-zinc-400">
-              <Link href="/" className="hover:text-white transition">홈</Link>
-              <Link href="/?genre=BL" className="hover:text-white transition">BL</Link>
-              <Link href="/?genre=GL" className="hover:text-white transition">GL</Link>
-              <Link href="/?genre=로맨스" className="hover:text-white transition">로맨스</Link>
-              <Link href="/notices" className="text-purple-400 font-semibold">공지</Link>
-            </nav>
-          </div>
-          <Link
-            href="/"
-            className="text-xs px-3 py-1.5 rounded-lg border border-zinc-700 text-zinc-300 hover:bg-zinc-800 transition"
-          >
-            메인으로 돌아가기
-          </Link>
+    <div className="mx-auto max-w-4xl px-4 py-10">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold tracking-widest text-violet-400">NOTICE & VERIFICATION</p>
+          <h1 className="mt-1 text-2xl font-bold text-zinc-100">공지 · 성인인증 안내</h1>
         </div>
-      </header>
+        {isAdmin && activeTab === 'notices' && (
+          <button
+            onClick={() => setShowModal(true)}
+            className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500"
+          >
+            <Plus className="h-4 w-4" />
+            <span>새 공지 작성</span>
+          </button>
+        )}
+      </div>
 
-      <main className="max-w-4xl mx-auto px-4 py-10">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <span className="text-xs font-semibold tracking-widest text-purple-400 uppercase">
-              NOTICE BOARD
-            </span>
-            <h1 className="text-2xl font-bold text-white mt-1">공지사항</h1>
+      {/* 하위 탭 전환 */}
+      <div className="mb-8 flex gap-2 border-b border-zinc-800 pb-3">
+        <button
+          onClick={() => setActiveTab('notices')}
+          className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === 'notices'
+              ? 'bg-violet-600 text-white'
+              : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Megaphone className="h-4 w-4" />
+          <span>공지사항</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('adult')}
+          className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === 'adult'
+              ? 'bg-rose-600 text-white'
+              : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4" />
+          <span>성인인증 신청 (1:1 비밀)</span>
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="py-20 text-center text-sm text-zinc-500">불러오는 중...</div>
+      ) : activeTab === 'notices' ? (
+        /* 공지사항 목록 */
+        notices.length === 0 ? (
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 py-16 text-center text-sm text-zinc-500">
+            등록된 공지사항이 없습니다.
           </div>
-          {isAdmin && (
-            <button
-              onClick={() => setShowForm(!showForm)}
-              className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium transition"
-            >
-              {showForm ? "작성 닫기" : "+ 새 공지 작성"}
-            </button>
+        ) : (
+          <div className="space-y-4">
+            {notices.map((item) => (
+              <article
+                key={item.id}
+                className={`rounded-2xl border p-6 transition ${
+                  item.is_pinned
+                    ? 'border-violet-500/40 bg-violet-950/15'
+                    : 'border-zinc-800/90 bg-zinc-900/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    {item.is_pinned && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-violet-600/25 px-2 py-0.5 text-xs font-semibold text-violet-300">
+                        <Pin className="h-3 w-3" /> 고정
+                      </span>
+                    )}
+                    <h2 className="text-lg font-bold text-zinc-100">{item.title}</h2>
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => togglePin(item)}
+                        className="rounded-lg border border-zinc-700 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+                      >
+                        {item.is_pinned ? '고정 해제' : '상단 고정'}
+                      </button>
+                      <button
+                        onClick={() => deleteNotice(item.id)}
+                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-950/50 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">
+                  {item.content}
+                </p>
+                <p className="mt-4 text-xs text-zinc-500">
+                  {new Date(item.created_at).toLocaleDateString('ko-KR')}
+                </p>
+              </article>
+            ))}
+          </div>
+        )
+      ) : (
+        /* 성인인증 신청 탭 */
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-950/15 p-6">
+            <h2 className="flex items-center gap-2 text-base font-bold text-rose-200">
+              <ShieldCheck className="h-5 w-5 text-rose-400" />
+              <span>19세 미만 이용불가 열람을 위한 성인인증 안내</span>
+            </h2>
+            <ul className="mt-3 space-y-1.5 text-sm leading-relaxed text-zinc-300">
+              <li>• 주민등록증, 운전면허증 또는 PASS 모바일 신분증 화면에서 <strong className="text-white">생년월일(연·월·일)과 성명만 남기고 사진·주소·주민등록번호 뒷자리를 모두 가린 이미지</strong>를 첨부해 주세요.</li>
+              <li>• 신청 내역과 첨부 이미지는 <strong className="text-white">본인과 관리자 외에는 절대 열람할 수 없으며</strong>, 관리자가 생년월일을 확인하고 승인(또는 반려)하는 즉시 서버에서 <strong className="text-rose-300">영구 삭제</strong>됩니다.</li>
+            </ul>
+          </div>
+
+          {!user ? (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-sm text-zinc-400">
+              로그인 후 성인인증을 신청하실 수 있습니다. 우측 상단에서 먼저 로그인해 주세요.
+            </div>
+          ) : profile?.is_adult_verified ? (
+            <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-950/20 p-6 text-emerald-200">
+              <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-400" />
+              <div>
+                <p className="font-bold">성인 인증이 완료된 계정입니다.</p>
+                <p className="mt-0.5 text-xs text-emerald-300/80">19세 미만 이용불가 작품의 모든 회차를 제한 없이 열람하실 수 있습니다.</p>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* 내 신청 진행 현황 */}
+              {myRequests.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="text-sm font-bold text-zinc-300">내 성인인증 신청 내역</h3>
+                  {myRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-3.5 text-sm"
+                    >
+                      <div>
+                        <span className="text-xs text-zinc-400">
+                          신청일: {new Date(req.created_at).toLocaleString('ko-KR')}
+                        </span>
+                        {req.status === 'rejected' && req.reject_reason && (
+                          <p className="mt-1 text-xs text-rose-400">반려 사유: {req.reject_reason}</p>
+                        )}
+                      </div>
+                      <div>
+                        {req.status === 'pending' && (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">
+                            <Clock className="h-3.5 w-3.5" /> 관리자 확인 대기중
+                          </span>
+                        )}
+                        {req.status === 'approved' && (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> 승인 완료
+                          </span>
+                        )}
+                        {req.status === 'rejected' && (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-300">
+                            <AlertCircle className="h-3.5 w-3.5" /> 반려됨 (재신청 가능)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 신규 신청 폼 */}
+              {!hasPending && (
+                <form
+                  onSubmit={handleAdultRequestSubmit}
+                  className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6"
+                >
+                  <h3 className="text-base font-bold text-zinc-100">성인인증 신청서 제출</h3>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-zinc-400">
+                      가림 처리된 신분증 이미지 (JPG, PNG, WEBP)
+                    </label>
+                    <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-950/60 p-6 text-center hover:border-rose-500/50">
+                      <Upload className="h-6 w-6 text-zinc-400" />
+                      <span className="text-sm text-zinc-300">
+                        {file ? file.name : '클릭하여 가림 신분증 이미지 선택'}
+                      </span>
+                      <span className="text-xs text-zinc-500">주민번호 뒷자리·사진·주소 가림 필수</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => setFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </div>
+
+                  <label className="flex items-start gap-2.5 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={agreed}
+                      onChange={(e) => setAgreed(e.target.checked)}
+                      className="mt-0.5 rounded border-zinc-700 bg-zinc-900"
+                    />
+                    <span>
+                      성인 여부 확인 목적의 이미지 임시 제출 및 확인 즉시 영구 파기에 동의하며, 타인 신분증 도용이나 위조 시 계정 영구 정지 및 법적 책임이 따름을 확인합니다.
+                    </span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={submittingReq}
+                    className="w-full rounded-xl bg-rose-600 py-3 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  >
+                    {submittingReq ? '안전하게 업로드 중...' : '성인인증 신청 제출하기'}
+                  </button>
+                </form>
+              )}
+            </>
           )}
         </div>
+      )}
 
-        {isAdmin && showForm && (
-          <form
-            onSubmit={handleCreate}
-            className="mb-8 p-5 rounded-2xl bg-zinc-900/90 border border-purple-500/40 space-y-4"
-          >
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1.5">공지 제목</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="예: [안내] Midnight Void 이용 규칙 및 연재 안내"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-purple-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1.5">공지 내용</label>
-              <textarea
-                rows={6}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                placeholder="독자들에게 안내할 공지 내용을 입력해 주세요."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-purple-500 whitespace-pre-wrap"
-                required
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+      {/* 공지 작성 모달 */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#11131c] p-6">
+            <button onClick={() => setShowModal(false)} className="absolute right-4 top-4 text-zinc-500 hover:text-zinc-300">
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="text-lg font-bold text-zinc-100">새 공지사항 작성</h2>
+            <form onSubmit={handleCreateNotice} className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">제목</label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="공지 제목을 입력하세요"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-zinc-400">내용</label>
+                <textarea
+                  required
+                  rows={6}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  placeholder="공지 내용을 입력하세요"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
                 <input
                   type="checkbox"
                   checked={isPinned}
                   onChange={(e) => setIsPinned(e.target.checked)}
-                  className="accent-purple-600 w-4 h-4"
                 />
-                메인 페이지 작품 목록 최상단에 고정 노출
+                <span>목록 최상단에 고정하기</span>
               </label>
               <button
                 type="submit"
-                disabled={submitting}
-                className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold disabled:opacity-50"
+                disabled={saving}
+                className="w-full rounded-xl bg-violet-600 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
               >
-                {submitting ? "등록 중..." : "공지 등록하기"}
+                {saving ? '등록 중...' : '공지 등록하기'}
               </button>
-            </div>
-          </form>
-        )}
-
-        {loading ? (
-          <div className="text-center py-16 text-zinc-500 text-sm">공지사항을 불러오는 중...</div>
-        ) : notices.length === 0 ? (
-          <div className="text-center py-16 rounded-2xl border border-dashed border-zinc-800 text-zinc-500 text-sm">
-            등록된 공지사항이 없습니다.
+            </form>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {notices.map((notice) => {
-              const isOpen = openId === notice.id;
-              return (
-                <div
-                  key={notice.id}
-                  className={`rounded-2xl border transition ${
-                    notice.is_pinned
-                      ? "bg-purple-950/20 border-purple-500/40"
-                      : "bg-zinc-900/60 border-zinc-800"
-                  }`}
-                >
-                  <div
-                    onClick={() => setOpenId(isOpen ? null : notice.id)}
-                    className="p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {notice.is_pinned && (
-                        <span className="shrink-0 px-2 py-0.5 text-[11px] font-bold rounded-md bg-purple-600/30 text-purple-300 border border-purple-500/40">
-                          고정 공지
-                        </span>
-                      )}
-                      <h2 className="font-semibold text-zinc-100 truncate">{notice.title}</h2>
-                    </div>
-                    <span className="shrink-0 text-xs text-zinc-500">
-                      {new Date(notice.created_at).toLocaleDateString("ko-KR")}
-                    </span>
-                  </div>
-
-                  {isOpen && (
-                    <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-zinc-800/80">
-                      <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap">
-                        {notice.content}
-                      </p>
-                      {isAdmin && (
-                        <div className="mt-4 pt-3 border-t border-zinc-800/60 flex justify-end gap-2">
-                          <button
-                            onClick={() => togglePin(notice)}
-                            className="px-3 py-1.5 rounded-lg text-xs border border-zinc-700 text-zinc-300 hover:bg-zinc-800"
-                          >
-                            {notice.is_pinned ? "상단 고정 해제" : "상단 고정하기"}
-                          </button>
-                          <button
-                            onClick={() => handleDelete(notice.id)}
-                            className="px-3 py-1.5 rounded-lg text-xs border border-red-900/60 text-red-400 hover:bg-red-950/40"
-                          >
-                            삭제
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
+        </div>
+      )}
     </div>
   );
 }
