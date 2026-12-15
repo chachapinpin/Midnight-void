@@ -1,68 +1,79 @@
-import { checkIsAdultVerified } from "@/lib/adult";
 'use client';
+
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { checkIsAdultVerified } from '@/lib/adult';
 import { ArrowLeft, ChevronLeft, ChevronRight, Settings2, MessageSquare } from 'lucide-react';
 
 export default function EpisodeReaderPage() {
   const { id, epId } = useParams<{ id: string; epId: string }>();
   const [episode, setEpisode] = useState<any>(null);
-  const [isAdultBlocked, setIsAdultBlocked] = useState(false);
   const [novel, setNovel] = useState<any>(null);
   const [allEpisodes, setAllEpisodes] = useState<any[]>([]);
   const [comments, setComments] = useState<any[]>([]);
   const [newComment, setNewComment] = useState('');
   const [user, setUser] = useState<any>(null);
+  const [isAdultBlocked, setIsAdultBlocked] = useState(false);
+
   const [fontSize, setFontSize] = useState<number>(17);
   const [lineHeight, setLineHeight] = useState<number>(1.95);
-  const [theme, setTheme] = useState<'void' | 'sepia' | 'light'>('void');
+  const [theme, setTheme] = useState<'dark' | 'sepia' | 'light'>('dark');
   const [showSettings, setShowSettings] = useState(false);
 
-  useEffect(() => { if (id && epId) loadEpisode(); }, [id, epId]);
+  useEffect(() => {
+    loadData();
+  }, [id, epId]);
 
-  async function loadEpisode() {
-    const { data: { user: currentUser } } = await supabase.auth.getUser();
+  async function loadData() {
+    const { data: userData } = await supabase.auth.getUser();
+    const currentUser = userData.user;
     setUser(currentUser);
-    const { data: novelData } = await supabase.from('novels').select('title, view_count').eq('id', id).single();
-    setNovel(novelData);
-    const { data: epData } = await supabase.from('episodes').select('*').eq('id', epId).single();
-    setEpisode(epData);
-        if (novelData?.is_adult) {
-          const isAuthor = currentUser?.id && novelData.author_id === currentUser.id;
-          const verified = await checkIsAdultVerified(currentUser?.id);
-          if (!isAuthor && !verified) {
-            setIsAdultBlocked(true);
-          }
-        }
-    if (epData) await supabase.from('episodes').update({ view_count: (epData.view_count || 0) + 1 }).eq('id', epId);
-    if (novelData) await supabase.from('novels').update({ view_count: (novelData.view_count || 0) + 1 }).eq('id', id);
-    const { data: listData } = await supabase.from('episodes').select('id, episode_number, title').eq('novel_id', id).order('episode_number', { ascending: true });
-    setAllEpisodes(listData || []);
-    fetchComments();
+
+    const [{ data: novelData }, { data: epData }, { data: epList }] = await Promise.all([
+      supabase.from('novels').select('*').eq('id', id).single(),
+      supabase.from('episodes').select('*').eq('id', epId).single(),
+      supabase.from('episodes').select('id, episode_number, title').eq('novel_id', id).order('episode_number', { ascending: true }),
+    ]);
+
+    if (novelData) setNovel(novelData);
+    if (epData) setEpisode(epData);
+    if (epList) setAllEpisodes(epList);
+
+    if (novelData?.is_adult) {
+      const isAuthor = currentUser?.id && novelData.author_id === currentUser.id;
+      const verified = await checkIsAdultVerified(currentUser?.id);
+      if (!isAuthor && !verified) {
+        setIsAdultBlocked(true);
+        return;
+      }
+    }
+
+    loadComments();
   }
 
-  async function fetchComments() {
-    const { data } = await supabase.from('comments').select('*, profiles(nickname)').eq('episode_id', epId).order('created_at', { ascending: true });
-    setComments(data || []);
+  async function loadComments() {
+    const { data } = await supabase
+      .from('comments')
+      .select('*, profiles(nickname)')
+      .eq('episode_id', epId)
+      .order('created_at', { ascending: true });
+    if (data) setComments(data);
   }
 
-  async function handleAddComment(e: React.FormEvent) {
+  async function handleComment(e: React.FormEvent) {
     e.preventDefault();
-    if (!user) { alert('댓글 작성은 로그인 후 가능합니다.'); return; }
-    if (!newComment.trim()) return;
-    await supabase.from('comments').insert({ episode_id: epId, user_id: user.id, content: newComment.trim() });
+    if (!user || !newComment.trim()) return;
+    await supabase.from('comments').insert({
+      episode_id: epId,
+      user_id: user.id,
+      content: newComment.trim(),
+    });
     setNewComment('');
-    fetchComments();
+    loadComments();
   }
-
-  if (!episode) return <div className="py-20 text-center text-sm text-zinc-500">본문을 불러오는 중...</div>;
-  const currentIdx = allEpisodes.findIndex((e) => e.id === epId);
-  const prevEp = currentIdx > 0 ? allEpisodes[currentIdx - 1] : null;
-  const nextEp = currentIdx >= 0 && currentIdx < allEpisodes.length - 1 ? allEpisodes[currentIdx + 1] : null;
-  const readerThemeClass = theme === 'void' ? 'bg-[#0b0c12] text-zinc-200 border-zinc-800/80' : theme === 'sepia' ? 'bg-[#f4ecd8] text-[#3a3125] border-[#dfd3b8]' : 'bg-[#fafafa] text-zinc-900 border-zinc-200';
 
   if (isAdultBlocked) {
     return (
@@ -76,76 +87,101 @@ export default function EpisodeReaderPage() {
             이 작품은 19세 미만 이용불가 등급으로 설정되어 있습니다.<br />
             로그인 후 관리자의 성인 연령 확인이 승인된 회원만 열람할 수 있습니다.
           </p>
-          <a
-            href="/"
-            className="inline-block px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-zinc-200 transition"
-          >
+          <Link href="/" className="inline-block px-5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-zinc-200 transition">
             목록으로 돌아가기
-          </a>
+          </Link>
         </div>
       </div>
     );
   }
 
+  if (!episode || !novel) {
+    return <div className="py-24 text-center text-sm text-zinc-500">회차를 불러오는 중...</div>;
+  }
+
+  const currentIndex = allEpisodes.findIndex((e) => e.id === epId);
+  const prevEp = currentIndex > 0 ? allEpisodes[currentIndex - 1] : null;
+  const nextEp = currentIndex < allEpisodes.length - 1 ? allEpisodes[currentIndex + 1] : null;
+
+  const themeClass =
+    theme === 'sepia'
+      ? 'bg-[#f4ecd8] text-[#3b3226]'
+      : theme === 'light'
+      ? 'bg-zinc-100 text-zinc-900'
+      : 'bg-[#090a0f] text-zinc-200';
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-[#10121b] px-4 py-3">
-        <Link href={`/novels/${id}`} className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200">
-          <ArrowLeft className="h-4 w-4" /><span className="line-clamp-1 max-w-[160px] sm:max-w-xs">{novel?.title || '목록'}</span>
-        </Link>
-        <button onClick={() => setShowSettings(!showSettings)} className="flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300">
-          <Settings2 className="h-3.5 w-3.5 text-violet-400" /><span>뷰어 설정</span>
-        </button>
+    <div className={`min-h-screen transition-colors duration-200 ${themeClass}`}>
+      <div className="sticky top-16 z-30 border-b border-zinc-800/40 bg-inherit/90 backdrop-blur">
+        <div className="mx-auto flex h-12 max-w-3xl items-center justify-between px-4 text-xs">
+          <Link href={`/novels/${id}`} className="flex items-center gap-1.5 opacity-80 hover:opacity-100">
+            <ArrowLeft className="h-4 w-4" />
+            <span className="truncate max-w-[180px]">{novel.title}</span>
+          </Link>
+          <button onClick={() => setShowSettings(!showSettings)} className="flex items-center gap-1 rounded-lg border border-zinc-700/50 px-2.5 py-1 opacity-80 hover:opacity-100">
+            <Settings2 className="h-3.5 w-3.5" />
+            <span>뷰어 설정</span>
+          </button>
+        </div>
+        {showSettings && (
+          <div className="border-t border-zinc-800/40 bg-zinc-900/95 px-4 py-3 text-xs text-zinc-200">
+            <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-zinc-400">배경</span>
+                <button onClick={() => setTheme('dark')} className="rounded bg-zinc-800 px-2.5 py-1">다크</button>
+                <button onClick={() => setTheme('sepia')} className="rounded bg-[#e6d8b5] px-2.5 py-1 text-zinc-900">미색</button>
+                <button onClick={() => setTheme('light')} className="rounded bg-white px-2.5 py-1 text-zinc-900">화이트</button>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-zinc-400">글자</span>
+                <button onClick={() => setFontSize((s) => Math.max(14, s - 1))} className="rounded bg-zinc-800 px-2 py-1">-</button>
+                <span>{fontSize}px</span>
+                <button onClick={() => setFontSize((s) => Math.min(24, s + 1))} className="rounded bg-zinc-800 px-2 py-1">+</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-      {showSettings && (
-        <div className="grid grid-cols-1 gap-4 rounded-2xl border border-zinc-800 bg-[#121420] p-4 text-xs sm:grid-cols-3">
-          <div>
-            <span className="block text-zinc-400 mb-2">배경 테마</span>
-            <div className="flex gap-1.5">
-              <button onClick={() => setTheme('void')} className={`flex-1 rounded-lg py-1.5 border ${theme === 'void' ? 'border-violet-500 bg-zinc-900 text-white' : 'border-zinc-700 text-zinc-400'}`}>미드나잇</button>
-              <button onClick={() => setTheme('sepia')} className={`flex-1 rounded-lg py-1.5 border ${theme === 'sepia' ? 'border-violet-500 bg-[#f4ecd8] text-zinc-900' : 'border-zinc-700 text-zinc-400'}`}>미색</button>
-              <button onClick={() => setTheme('light')} className={`flex-1 rounded-lg py-1.5 border ${theme === 'light' ? 'border-violet-500 bg-white text-zinc-900' : 'border-zinc-700 text-zinc-400'}`}>화이트</button>
-            </div>
-          </div>
-          <div>
-            <span className="block text-zinc-400 mb-2">글자 크기 ({fontSize}px)</span>
-            <div className="flex gap-1.5">
-              <button onClick={() => setFontSize((s) => Math.max(14, s - 1))} className="flex-1 rounded-lg border border-zinc-700 py-1.5">작게 -</button>
-              <button onClick={() => setFontSize((s) => Math.min(24, s + 1))} className="flex-1 rounded-lg border border-zinc-700 py-1.5">크게 +</button>
-            </div>
-          </div>
-          <div>
-            <span className="block text-zinc-400 mb-2">줄 간격 ({lineHeight})</span>
-            <div className="flex gap-1.5">
-              <button onClick={() => setLineHeight(1.7)} className={`flex-1 rounded-lg border py-1.5 ${lineHeight === 1.7 ? 'border-violet-500 text-violet-300' : 'border-zinc-700'}`}>좁게</button>
-              <button onClick={() => setLineHeight(1.95)} className={`flex-1 rounded-lg border py-1.5 ${lineHeight === 1.95 ? 'border-violet-500 text-violet-300' : 'border-zinc-700'}`}>보통</button>
-              <button onClick={() => setLineHeight(2.25)} className={`flex-1 rounded-lg border py-1.5 ${lineHeight === 2.25 ? 'border-violet-500 text-violet-300' : 'border-zinc-700'}`}>넓게</button>
-            </div>
-          </div>
+
+      <article className="mx-auto max-w-3xl px-5 py-12">
+        <div className="mb-8 border-b border-zinc-800/40 pb-6">
+          <p className="text-xs font-semibold text-violet-400">{episode.episode_number}화</p>
+          <h1 className="mt-1 text-2xl font-bold">{episode.title}</h1>
         </div>
-      )}
-      <article className={`rounded-3xl border px-6 py-10 sm:px-12 sm:py-14 ${readerThemeClass}`}>
-        <div className="mb-10 border-b border-current/10 pb-6">
-          <span className="text-xs font-semibold opacity-60">{episode.episode_number}화</span>
-          <h1 className="mt-1 text-xl font-bold sm:text-2xl">{episode.title}</h1>
+        <div style={{ fontSize: `${fontSize}px`, lineHeight }} className="whitespace-pre-line font-serif tracking-normal">
+          {episode.content}
         </div>
-        <div style={{ fontSize: `${fontSize}px`, lineHeight }} className="space-y-5 whitespace-pre-line break-keep">{episode.content}</div>
         {episode.author_note && (
-          <div className="mt-12 rounded-2xl bg-current/5 p-5 text-sm">
-            <div className="text-xs font-bold opacity-70 mb-1.5">작가의 말</div>
+          <div className="mt-12 rounded-2xl border border-zinc-800/50 bg-zinc-900/40 p-5 text-sm">
+            <p className="mb-1.5 text-xs font-semibold text-violet-400">작가의 말</p>
             <p className="whitespace-pre-line leading-relaxed opacity-90">{episode.author_note}</p>
           </div>
         )}
+        <div className="mt-10 flex items-center justify-between border-y border-zinc-800/40 py-4 text-sm">
+          {prevEp ? (
+            <Link href={`/novels/${id}/episodes/${prevEp.id}`} className="flex items-center gap-1 hover:text-violet-400">
+              <ChevronLeft className="h-4 w-4" />
+              <span>이전화</span>
+            </Link>
+          ) : <span className="opacity-30">첫 화입니다</span>}
+          <Link href={`/novels/${id}`} className="text-xs opacity-70 hover:opacity-100">목록</Link>
+          {nextEp ? (
+            <Link href={`/novels/${id}/episodes/${nextEp.id}`} className="flex items-center gap-1 hover:text-violet-400">
+              <span>다음화</span>
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          ) : <span className="opacity-30">마지막 화입니다</span>}
+        </div>
       </article>
-      <div className="grid grid-cols-2 gap-3">
-        {prevEp ? <Link href={`/novels/${id}/episodes/${prevEp.id}`} className="flex items-center justify-center gap-1.5 rounded-2xl border border-zinc-800 bg-[#10121b] py-3.5 text-sm text-zinc-300"><ChevronLeft className="h-4 w-4" /><span>이전화 ({prevEp.episode_number}화)</span></Link> : <div className="rounded-2xl border border-zinc-900 bg-zinc-950/50 py-3.5 text-center text-sm text-zinc-600">첫 회차입니다</div>}
-        {nextEp ? <Link href={`/novels/${id}/episodes/${nextEp.id}`} className="flex items-center justify-center gap-1.5 rounded-2xl bg-violet-600 py-3.5 text-sm font-semibold text-white"><span>다음화 ({nextEp.episode_number}화)</span><ChevronRight className="h-4 w-4" /></Link> : <Link href={`/novels/${id}`} className="rounded-2xl border border-zinc-800 bg-[#10121b] py-3.5 text-center text-sm text-zinc-300">목록으로 이동</Link>}
-      </div>
-      <section className="rounded-3xl border border-zinc-800 bg-[#10121b] p-6 space-y-5">
-        <div className="flex items-center gap-2 text-sm font-bold text-zinc-200"><MessageSquare className="h-4 w-4 text-violet-400" /><span>독자 감상평 ({comments.length})</span></div>
-        <form onSubmit={handleAddComment} className="flex gap-2">
-          <input type="text" value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder={user ? '작가님께 응원의 댓글을 남겨주세요...' : '로그인 후 댓글을 남길 수 있습니다.'} className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100" />
-          <button type="submit" className="rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-900">등록</button>
+
+      <section className="mx-auto max-w-3xl px-5 pb-20">
+        <div className="mb-4 flex items-center gap-2 text-sm font-semibold">
+          <MessageSquare className="h-4 w-4 text-violet-400" />
+          <span>댓글 {comments.length}</span>
+        </div>
+        <form onSubmit={handleComment} className="mb-6 flex gap-2">
+          <input type="text" value={newComment} onChange={(e) => setNewComment(e.target.value)} placeholder={user ? '작가님께 응원의 댓글을 남겨주세요...' : '로그인 후 댓글을 남길 수 있습니다.'} disabled={!user} className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100" />
+          <button type="submit" disabled={!user} className="rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-900 disabled:opacity-40">등록</button>
         </form>
         <div className="divide-y divide-zinc-800/70">
           {comments.map((c) => (

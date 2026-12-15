@@ -1,15 +1,14 @@
-import { checkIsAdmin } from "@/lib/admin";
 'use client';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { checkIsAdmin } from '@/lib/admin';
 import { Moon, PenTool, LogOut, User, X } from 'lucide-react';
 
 export default function Navbar() {
   const [user, setUser] = useState<any>(null);
-  const [nickname, setNickname] = useState<string>('');
+  const [nickname, setNickname] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
@@ -22,21 +21,27 @@ export default function Navbar() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user);
-      checkIsAdmin(session?.user?.email ?? currentUser?.email).then(setIsAdmin);
-      if (data.user) fetchProfile(data.user.id);
+      if (data.user) {
+        supabase.from('profiles').select('nickname').eq('id', data.user.id).single().then(({ data: p }) => {
+          if (p?.nickname) setNickname(p.nickname);
+        });
+        checkIsAdmin(data.user.email).then(setIsAdmin);
+      }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
-      if (session?.user) fetchProfile(session.user.id);
-      else setNickname('');
+      if (session?.user) {
+        supabase.from('profiles').select('nickname').eq('id', session.user.id).single().then(({ data: p }) => {
+          if (p?.nickname) setNickname(p.nickname);
+        });
+        checkIsAdmin(session.user.email).then(setIsAdmin);
+      } else {
+        setNickname('');
+        setIsAdmin(false);
+      }
     });
     return () => listener.subscription.unsubscribe();
   }, []);
-
-  async function fetchProfile(userId: string) {
-    const { data } = await supabase.from('profiles').select('nickname').eq('id', userId).single();
-    if (data) setNickname(data.nickname);
-  }
 
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
@@ -44,23 +49,37 @@ export default function Navbar() {
     setAuthMsg('');
     if (isSignUp) {
       if (!inputNick.trim()) {
-        setAuthMsg('작가/독자 필명을 입력해 주세요.');
+        setAuthMsg('필명을 입력해 주세요.');
         setLoading(false);
         return;
       }
-      const { data, error } = await supabase.auth.signUp({ email, password });
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { nickname: inputNick.trim() } },
+      });
       if (error) {
         setAuthMsg(error.message);
       } else if (data.user) {
-        await supabase.from('profiles').upsert({ id: data.user.id, email: data.user.email, nickname: inputNick.trim() });
+        await supabase.from('profiles').upsert({
+          id: data.user.id,
+          email: data.user.email,
+          nickname: inputNick.trim(),
+        });
         setNickname(inputNick.trim());
         setShowAuth(false);
-        setEmail(''); setPassword(''); setInputNick('');
+        setEmail('');
+        setPassword('');
+        setInputNick('');
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setAuthMsg('이메일 또는 비밀번호를 확인해 주세요.');
-      else { setShowAuth(false); setEmail(''); setPassword(''); }
+      else {
+        setShowAuth(false);
+        setEmail('');
+        setPassword('');
+      }
     }
     setLoading(false);
   }
@@ -76,9 +95,7 @@ export default function Navbar() {
               </div>
               <span className="text-lg font-bold tracking-wider text-zinc-100">MIDNIGHT VOID</span>
             </Link>
-
-            {/* 상단 장르 카테고리 메뉴 */}
-            <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+            <nav className="flex items-center gap-5 text-sm font-medium">
               <Link href="/" className="text-zinc-300 hover:text-white transition">홈</Link>
               <Link href="/?genre=BL" className="text-zinc-300 hover:text-indigo-300 transition">BL</Link>
               <Link href="/?genre=GL" className="text-zinc-300 hover:text-emerald-300 transition">GL</Link>
@@ -86,7 +103,6 @@ export default function Navbar() {
               <Link href="/notices" className="text-zinc-300 hover:text-violet-300 transition">공지</Link>
             </nav>
           </div>
-
           <div className="flex items-center gap-3">
             {user ? (
               <>
@@ -94,11 +110,11 @@ export default function Navbar() {
                   <PenTool className="h-3.5 w-3.5" />
                   <span>새 작품 등록</span>
                 </Link>
-                <span className="hidden items-center gap-1 text-sm text-zinc-400 sm:flex">
+                <span className="hidden items-center gap-1.5 text-sm text-zinc-400 sm:flex">
                   <User className="h-3.5 w-3.5 text-violet-400" />
-                  {nickname || (isAdmin ? "관리자" : "작가님")}
+                  <span>{nickname || (isAdmin ? '관리자' : '작가님')}</span>
                   {isAdmin && (
-                    <Link href="/admin" className="ml-2 rounded-md border border-violet-500/40 bg-violet-600/20 px-2 py-0.5 text-xs font-medium text-violet-300 hover:bg-violet-600/35 transition">
+                    <Link href="/admin" className="ml-1 rounded-md border border-violet-500/40 bg-violet-600/20 px-2 py-0.5 text-xs font-medium text-violet-300 hover:bg-violet-600/35">
                       회원관리
                     </Link>
                   )}
@@ -115,7 +131,6 @@ export default function Navbar() {
           </div>
         </div>
       </header>
-
       {showAuth && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div className="relative w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#11131c] p-6 shadow-2xl">
