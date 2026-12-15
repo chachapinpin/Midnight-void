@@ -43,23 +43,26 @@ export default function AdminPage() {
 
   async function toggleAdult(targetUser: any) {
     setUpdatingId(targetUser.id);
-    const nextVal = !targetUser.is_adult_verified;
-    const { data, error } = await supabase
-      .from('profiles')
-      .update({ is_adult_verified: nextVal })
-      .eq('id', targetUser.id)
-      .select();
+    try {
+      const nextVal = !targetUser.is_adult_verified;
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({ is_adult_verified: nextVal })
+        .eq('id', targetUser.id)
+        .select();
 
-    if (error) {
-      alert('변경 실패: ' + error.message);
-    } else if (!data || data.length === 0) {
-      alert('DB 업데이트 권한이 없거나 대상 회원을 찾을 수 없습니다.');
-    } else {
-      setUsers((prev) =>
-        prev.map((u) => (u.id === targetUser.id ? { ...u, is_adult_verified: nextVal } : u))
-      );
+      if (error) {
+        alert('변경 실패: ' + error.message);
+      } else if (!data || data.length === 0) {
+        alert('DB 업데이트 권한이 없거나 대상 회원을 찾을 수 없습니다.');
+      } else {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === targetUser.id ? { ...u, is_adult_verified: nextVal } : u))
+        );
+      }
+    } finally {
+      setUpdatingId(null);
     }
-    setUpdatingId(null);
   }
 
   const filtered = users.filter((u) =>
@@ -107,10 +110,12 @@ export default function AdminPage() {
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-zinc-100">{u.nickname || '미설정'}</span>
                   <span className="rounded bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400">일반회원</span>
-                  {u.birth_year && (
+                  {u.birth_year ? (
                     <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${age !== null && age >= 19 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
                       {u.birth_year}년생 (만 {age}세)
                     </span>
+                  ) : (
+                    <span className="rounded bg-zinc-800/70 px-2 py-0.5 text-[11px] text-zinc-500">출생연도 미입력</span>
                   )}
                 </div>
                 <p className="mt-1 text-xs text-zinc-400">{u.email}</p>

@@ -15,6 +15,7 @@ export default function Navbar() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inputNick, setInputNick] = useState('');
+  const [inputBirthYear, setInputBirthYear] = useState('');
   const [authMsg, setAuthMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -53,10 +54,22 @@ export default function Navbar() {
         setLoading(false);
         return;
       }
+      const parsedYear = Number(inputBirthYear.trim());
+      const currentYear = new Date().getFullYear();
+      if (!parsedYear || parsedYear < 1920 || parsedYear > currentYear) {
+        setAuthMsg('올바른 출생연도 4자리(예: 1998)를 입력해 주세요.');
+        setLoading(false);
+        return;
+      }
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { nickname: inputNick.trim() } },
+        options: {
+          data: {
+            nickname: inputNick.trim(),
+            birth_year: parsedYear,
+          },
+        },
       });
       if (error) {
         setAuthMsg(error.message);
@@ -65,12 +78,14 @@ export default function Navbar() {
           id: data.user.id,
           email: data.user.email,
           nickname: inputNick.trim(),
+          birth_year: parsedYear,
         });
         setNickname(inputNick.trim());
         setShowAuth(false);
         setEmail('');
         setPassword('');
         setInputNick('');
+        setInputBirthYear('');
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -138,10 +153,16 @@ export default function Navbar() {
             <h2 className="text-xl font-bold text-zinc-100">{isSignUp ? 'Midnight Void 합류하기' : '다시 오신 걸 환영합니다'}</h2>
             <form onSubmit={handleAuth} className="mt-5 space-y-3.5">
               {isSignUp && (
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">필명 (닉네임)</label>
-                  <input type="text" required value={inputNick} onChange={(e) => setInputNick(e.target.value)} placeholder="예: 밤의기록자" className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100" />
-                </div>
+                <>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">필명 (닉네임)</label>
+                    <input type="text" required value={inputNick} onChange={(e) => setInputNick(e.target.value)} placeholder="예: 밤의기록자" className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">출생연도 (4자리)</label>
+                    <input type="number" required min={1920} max={new Date().getFullYear()} value={inputBirthYear} onChange={(e) => setInputBirthYear(e.target.value)} placeholder="예: 1998" className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100" />
+                  </div>
+                </>
               )}
               <div>
                 <label className="block text-xs text-zinc-400 mb-1">이메일</label>
