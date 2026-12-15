@@ -52,7 +52,7 @@ export default function Navbar() {
       if (error) {
         setAuthMsg(error.message);
       } else if (data.user) {
-        await supabase.from('profiles').upsert({ id: data.user.id, nickname: inputNick.trim() });
+        await supabase.from('profiles').upsert({ id: data.user.id, email: data.user.email, nickname: inputNick.trim() });
         setNickname(inputNick.trim());
         setShowAuth(false);
         setEmail(''); setPassword(''); setInputNick('');
@@ -83,6 +83,7 @@ export default function Navbar() {
               <Link href="/?genre=BL" className="text-zinc-300 hover:text-indigo-300 transition">BL</Link>
               <Link href="/?genre=GL" className="text-zinc-300 hover:text-emerald-300 transition">GL</Link>
               <Link href="/?genre=로맨스" className="text-zinc-300 hover:text-rose-300 transition">로맨스</Link>
+              <Link href="/notices" className="text-zinc-300 hover:text-violet-300 transition">공지</Link>
             </nav>
           </div>
 
@@ -96,6 +97,11 @@ export default function Navbar() {
                 <span className="hidden items-center gap-1 text-sm text-zinc-400 sm:flex">
                   <User className="h-3.5 w-3.5 text-violet-400" />
                   {nickname || (isAdmin ? "관리자" : "작가님")}
+                  {isAdmin && (
+                    <Link href="/admin" className="ml-2 rounded-md border border-violet-500/40 bg-violet-600/20 px-2 py-0.5 text-xs font-medium text-violet-300 hover:bg-violet-600/35 transition">
+                      회원관리
+                    </Link>
+                  )}
                 </span>
                 <button onClick={() => supabase.auth.signOut()} title="로그아웃" className="rounded-full p-2 text-zinc-400 hover:bg-zinc-800">
                   <LogOut className="h-4 w-4" />
