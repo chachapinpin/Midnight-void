@@ -75,6 +75,7 @@ export default function NewNovelPage() {
           description: description.trim(),
           genre,
           work_type: workType,
+        creation_type: workType,
           original_work: workType === '2차 창작' ? originalWork.trim() || null : null,
           tags: parsedTags,
           cover_url: coverUrl,
