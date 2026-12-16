@@ -117,14 +117,11 @@ export default function Navbar() {
               <Link href="/" className="whitespace-nowrap text-zinc-300 transition hover:text-white">
                 홈
               </Link>
-              <Link href="/?genre=BL" className="whitespace-nowrap text-zinc-300 transition hover:text-indigo-300">
-                BL
-              </Link>
-              <Link href="/?genre=GL" className="whitespace-nowrap text-zinc-300 transition hover:text-emerald-300">
-                GL
-              </Link>
               <Link href="/?genre=로맨스" className="whitespace-nowrap text-zinc-300 transition hover:text-rose-300">
                 로맨스
+              </Link>
+              <Link href="/?genre=BL" className="whitespace-nowrap text-zinc-300 transition hover:text-indigo-300">
+                BL
               </Link>
               <Link href="/notices" className="whitespace-nowrap text-zinc-300 transition hover:text-violet-300">
                 공지
@@ -183,14 +180,11 @@ export default function Navbar() {
           <Link href="/" className="whitespace-nowrap px-2 py-1 text-zinc-300 hover:text-white">
             홈
           </Link>
-          <Link href="/?genre=BL" className="whitespace-nowrap px-2 py-1 text-zinc-300 hover:text-indigo-300">
-            BL
-          </Link>
-          <Link href="/?genre=GL" className="whitespace-nowrap px-2 py-1 text-zinc-300 hover:text-emerald-300">
-            GL
-          </Link>
           <Link href="/?genre=로맨스" className="whitespace-nowrap px-2 py-1 text-zinc-300 hover:text-rose-300">
             로맨스
+          </Link>
+          <Link href="/?genre=BL" className="whitespace-nowrap px-2 py-1 text-zinc-300 hover:text-indigo-300">
+            BL
           </Link>
           <Link href="/notices" className="whitespace-nowrap px-2 py-1 text-zinc-300 hover:text-violet-300">
             공지

@@ -23,10 +23,11 @@ export default function NovelDetailPage() {
 
   const [novel, setNovel] = useState<any>(null);
   const [episodes, setEpisodes] = useState<any[]>([]);
+  const [likeMap, setLikeMap] = useState<Record<string, number>>({});
+  const [commentMap, setCommentMap] = useState<Record<string, number>>({});
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  // 인라인 작품 설명 수정 상태
   const [isEditingSynopsis, setIsEditingSynopsis] = useState(false);
   const [synopsisDraft, setSynopsisDraft] = useState('');
   const [savingSynopsis, setSavingSynopsis] = useState(false);
@@ -36,21 +37,45 @@ export default function NovelDetailPage() {
   }, [id]);
 
   async function fetchData() {
-    const { data: authData } = await supabase.auth.getUser();
-    setUser(authData.user ?? null);
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      setUser(authData.user ?? null);
 
-    const [{ data: novelData }, { data: epData }] = await Promise.all([
-      supabase.from('novels').select('*').eq('id', id).single(),
-      supabase
-        .from('episodes')
-        .select('*, episode_likes(count), comments(count)')
-        .eq('novel_id', id)
-        .order('episode_number', { ascending: true }),
-    ]);
+      const [{ data: novelData }, { data: epData }] = await Promise.all([
+        supabase.from('novels').select('*').eq('id', id).single(),
+        supabase
+          .from('episodes')
+          .select('*')
+          .eq('novel_id', id)
+          .order('episode_number', { ascending: true }),
+      ]);
 
-    if (novelData) setNovel(novelData);
-    if (epData) setEpisodes(epData);
-    setLoading(false);
+      if (novelData) setNovel(novelData);
+      const list = epData || [];
+      setEpisodes(list);
+
+      if (list.length > 0) {
+        const epIds = list.map((e) => e.id);
+        const [{ data: likes }, { data: comments }] = await Promise.all([
+          supabase.from('episode_likes').select('episode_id').in('episode_id', epIds),
+          supabase.from('comments').select('episode_id').in('episode_id', epIds),
+        ]);
+
+        const lMap: Record<string, number> = {};
+        (likes || []).forEach((row: any) => {
+          lMap[row.episode_id] = (lMap[row.episode_id] || 0) + 1;
+        });
+        setLikeMap(lMap);
+
+        const cMap: Record<string, number> = {};
+        (comments || []).forEach((row: any) => {
+          cMap[row.episode_id] = (cMap[row.episode_id] || 0) + 1;
+        });
+        setCommentMap(cMap);
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleDeleteNovel() {
@@ -90,10 +115,7 @@ export default function NovelDetailPage() {
 
   const isAuthor = user && user.id === novel.author_id;
   const totalViews = episodes.reduce((sum, ep) => sum + (ep.view_count || 0), 0);
-  const totalLikes = episodes.reduce(
-    (sum, ep) => sum + (ep.episode_likes?.[0]?.count || 0),
-    0
-  );
+  const totalLikes = Object.values(likeMap).reduce((sum, count) => sum + count, 0);
   const workTypeLabel = novel.work_type || novel.creation_type || '1차 창작';
   const tags: string[] = Array.isArray(novel.tags) ? novel.tags : [];
 
@@ -140,7 +162,6 @@ export default function NovelDetailPage() {
       {/* 작품 정보 카드 */}
       <section className="rounded-3xl border border-zinc-800/80 bg-[#11131c]/90 p-6 sm:p-8 shadow-xl">
         <div className="flex flex-col gap-6 sm:flex-row">
-          {/* 표지 */}
           <div className="mx-auto aspect-[3/4] w-44 shrink-0 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 sm:mx-0 sm:w-48">
             {novel.cover_url ? (
               <img
@@ -155,7 +176,6 @@ export default function NovelDetailPage() {
             )}
           </div>
 
-          {/* 메타 & 설명 */}
           <div className="flex-1 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md bg-violet-600/20 px-2.5 py-1 text-xs font-bold text-violet-300 border border-violet-500/30">
@@ -191,7 +211,6 @@ export default function NovelDetailPage() {
               </span>
             </div>
 
-            {/* 작품 설명 (인라인 수정 가능) */}
             {isEditingSynopsis ? (
               <div className="space-y-2 pt-1">
                 <textarea
@@ -240,7 +259,6 @@ export default function NovelDetailPage() {
               </div>
             )}
 
-            {/* 키워드 태그 */}
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {tags.map((tag, idx) => (
@@ -283,8 +301,8 @@ export default function NovelDetailPage() {
               const rawContent = ep.content || '';
               const withSpaces = rawContent.length;
               const withoutSpaces = rawContent.replace(/\s+/g, '').length;
-              const epLikes = ep.episode_likes?.[0]?.count || 0;
-              const epComments = ep.comments?.[0]?.count || 0;
+              const epLikes = likeMap[ep.id] || 0;
+              const epComments = commentMap[ep.id] || 0;
 
               return (
                 <Link
@@ -302,7 +320,6 @@ export default function NovelDetailPage() {
                       </span>
                     </div>
 
-                    {/* 날짜 옆 조회수, 좋아요, 댓글 아이콘 & 글자 수 */}
                     <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
                       <span>{new Date(ep.created_at).toLocaleDateString('ko-KR')}</span>
                       <span className="inline-flex items-center gap-1 text-zinc-400">

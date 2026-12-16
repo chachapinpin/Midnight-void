@@ -182,7 +182,7 @@ function NovelCatalog() {
                 <div className="absolute left-2 top-2 flex items-center gap-1">
                   <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold shadow " + genreBadgeColor(novel.genre)}>{novel.genre}</span>
                   <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold shadow " + ((novel.work_type || "1차 창작") === "2차 창작" ? "bg-indigo-600/90 text-white" : "bg-zinc-900/85 text-zinc-200 border border-zinc-700/70")}>{(novel.work_type || "1차 창작") === "2차 창작" ? "2차" : "1차"}</span>
-                  <span className="rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200">{novel.work_type === "2차 창작" ? "2차" : "1차"}</span>
+                  
                 </div>
                 <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-zinc-200">
                   <Eye className="h-3 w-3" /> {novel.view_count || 0}

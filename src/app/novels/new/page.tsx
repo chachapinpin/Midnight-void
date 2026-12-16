@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { ImagePlus, ShieldAlert } from 'lucide-react';
 
-const GENRES = ['BL', 'GL', '로맨스'] as const;
+const GENRES = ['BL', '로맨스'] as const;
 const WORK_TYPES = ['1차 창작', '2차 창작'] as const;
 
 export default function NewNovelPage() {
