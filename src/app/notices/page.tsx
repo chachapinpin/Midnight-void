@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 export default function NoticesPage() {
+  const [previewForm, setPreviewForm] = useState(false);
   const [activeTab, setActiveTab] = useState<'notices' | 'adult'>('notices');
   const [notices, setNotices] = useState<any[]>([]);
   const [user, setUser] = useState<any>(null);
@@ -284,6 +285,7 @@ export default function NoticesPage() {
               <div>
                 <p className="font-bold">성인 인증이 완료된 계정입니다.</p>
                 <p className="mt-0.5 text-xs text-emerald-300/80">19세 미만 이용불가 작품의 모든 회차를 제한 없이 열람하실 수 있습니다.</p>
+              <button type="button" onClick={() => setPreviewForm(true)} className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-950/80 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60">신청 화면 미리보기</button>
               </div>
             </div>
           ) : (
