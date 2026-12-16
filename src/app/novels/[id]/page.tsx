@@ -21,6 +21,9 @@ export default function NovelDetailPage() {
 
   const [novel, setNovel] = useState<any>(null);
   const [episodes, setEpisodes] = useState<any[]>([]);
+  const [isEditingSynopsis, setIsEditingSynopsis] = useState(false);
+  const [synopsisDraft, setSynopsisDraft] = useState("");
+  const [savingSynopsis, setSavingSynopsis] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 

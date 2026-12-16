@@ -68,7 +68,7 @@ export default function NewNovelPage() {
         .map((t) => t.replace(/^#/, '').trim())
         .filter(Boolean);
 
-      const { data: prof } = await supabase.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
+    const { data: prof } = await supabase.from("profiles").select("nickname").eq("id", user.id).maybeSingle();
     const { data: inserted, error } = await supabase
         .from('novels')
         .insert({
