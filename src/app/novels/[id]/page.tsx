@@ -211,53 +211,9 @@ export default function NovelDetailPage() {
               </span>
             </div>
 
-            {isEditingSynopsis ? (
-              <div className="space-y-2 pt-1">
-                <textarea
-                  rows={4}
-                  value={synopsisDraft}
-                  onChange={(e) => setSynopsisDraft(e.target.value)}
-                  placeholder="작품 설명을 입력하세요..."
-                  className="w-full rounded-xl border border-violet-500/50 bg-zinc-900 p-3 text-sm leading-relaxed text-zinc-100 focus:outline-none"
-                />
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingSynopsis(false)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700"
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="button"
-                    disabled={savingSynopsis}
-                    onClick={handleSaveSynopsis}
-                    className="rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
-                  >
-                    {savingSynopsis ? '저장 중...' : '설명 저장'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-start justify-between gap-2 pt-1">
-                <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">
+            <p className="whitespace-pre-line text-sm leading-relaxed text-zinc-300">
                   {novel.synopsis || novel.description || '등록된 작품 설명이 없습니다.'}
                 </p>
-                {isAuthor && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSynopsisDraft(novel.synopsis || novel.description || '');
-                      setIsEditingSynopsis(true);
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-700/80 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-violet-500/50 hover:text-white"
-                  >
-                    <Pencil className="h-3 w-3 text-violet-400" />
-                    <span>설명 수정</span>
-                  </button>
-                )}
-              </div>
-            )}
 
             {tags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
